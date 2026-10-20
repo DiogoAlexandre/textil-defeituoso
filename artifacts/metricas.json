@@ -1,0 +1,58 @@
+[
+ {
+  "amostra": "treino",
+  "lotes": 112251,
+  "R2": 0.49248705219175026,
+  "MAE_pp": 13.123194956813345,
+  "MAE_pond_pp": 12.050063889134115,
+  "AUC_lote_30pct": 0.9048539021627107,
+  "PR_AUC_lote_30pct": 0.7323635356339236,
+  "defeituoso_real_pct": 15.623500462570787,
+  "defeituoso_previsto_pct": 14.831100511302832,
+  "erro_volume_pct": -5.071846435223049,
+  "precisao_alerta": 0.6122815776335496,
+  "recall_alerta": 0.7030094582975065
+ },
+ {
+  "amostra": "teste",
+  "lotes": 48295,
+  "R2": 0.3855827370020283,
+  "MAE_pp": 14.322595524650025,
+  "MAE_pond_pp": 13.102755510302554,
+  "AUC_lote_30pct": 0.8584330132243724,
+  "PR_AUC_lote_30pct": 0.6189640875155947,
+  "defeituoso_real_pct": 15.52463605746582,
+  "defeituoso_previsto_pct": 14.697987044945274,
+  "erro_volume_pct": -5.324756145397758,
+  "precisao_alerta": 0.528424221373162,
+  "recall_alerta": 0.6133584195672624
+ },
+ {
+  "amostra": "teste_baseline_segmentos",
+  "lotes": 48295,
+  "R2": 0.06878986355942607,
+  "MAE_pp": 19.750483144044615,
+  "MAE_pond_pp": 17.846839744467477,
+  "AUC_lote_30pct": 0.6721003780678825,
+  "PR_AUC_lote_30pct": 0.2727050164335104,
+  "defeituoso_real_pct": 15.52463605746582,
+  "defeituoso_previsto_pct": 15.766010581986961,
+  "erro_volume_pct": 1.554783787701508,
+  "precisao_alerta": 0.3097979323308271,
+  "recall_alerta": 0.35438785109528287
+ },
+ {
+  "amostra": "teste_baseline_media",
+  "lotes": 48295,
+  "R2": -4.2799180029140516e-05,
+  "MAE_pp": 21.010809483982527,
+  "MAE_pond_pp": 19.97037154208426,
+  "AUC_lote_30pct": 0.5,
+  "PR_AUC_lote_30pct": 0.1540739206957242,
+  "defeituoso_real_pct": 15.52463605746582,
+  "defeituoso_previsto_pct": 17.69556123865266,
+  "erro_volume_pct": 13.98374282753534,
+  "precisao_alerta": 0.0,
+  "recall_alerta": 0.0
+ }
+]

@@ -1,0 +1,155 @@
+# Textil Insight – Reduzir o artigo defeituoso
+
+## 1. Resumo para a administração
+
+- **Produção analisada:** 160 546 lotes (2020–2024), 24,0 M de unidades produzidas, 3,75 M defeituosas (**15,6 %**).
+- **O problema é concentrado, não difuso.** 15,5 % dos lotes (≥ 30 % de defeituoso) geram **71 %** do defeituoso. Os lotes quase totalmente perdidos (≥ 80 %) são só 10,9 % dos lotes mas valem **58 %** de todo o defeituoso. A maioria dos lotes (71 %) tem ≤ 10 %.
+- **O defeituoso é largamente previsível antes de produzir.** O modelo, estimado só no treino, ordena os lotes por risco com AUC 0,86 no teste (baseline por segmentos: 0,67). Inspeccionar/acompanhar os **20 % de lotes de maior risco apanha 50 %** do defeituoso (10 % → 33 %).
+- **Causas principais** (ver §4): artigo/material (44 % do poder explicativo), características do tecido, dimensão do lote, centros de trabalho, tempos de espera/operação e turnos.
+- **Acções imediatas:** auditoria aos centros `PRM40001`, `PJET00xx`/`PFUK0001` (tingimento) e `PENR0003`; limitar tempos de operação > 14 dias; tratamento especial das famílias/materiais de alto risco e de lotes < 35 un.; usar o simulador na pré-aprovação de lotes.
+
+## 2. Dados e preparação
+
+| Tópico | Decisão |
+|---|---|
+| Ficheiro | `data/textil.txt` (dentro do repo), separador `|`, 73 colunas; a última linha é rodapé (`rows affected`) e foi removida. |
+| Unidade de análise | Lote (160 546 lotes únicos, 42 988 ordens, 9 688 materiais, 652 famílias). |
+| Amostras | Divisão fornecida: treino 112 251 / teste 48 295 lotes (% defeituoso quase igual: 15,6 % vs 15,5 %). |
+| Alvo | `PERC_DEF` = defeituoso / produzido; ponderado por volume nas métricas agregadas. |
+| **Fuga de informação** | `T10_SEGMENTO_REVISTA_FINAL_PERC_DEF` é idêntica ao alvo (correlação 1,0) e foi excluída. `T09`/`T14` são duplicadas e, com `T15` e as operações acrescentadas de ultimação, só existem depois de a produção avançar. O modelo de planeamento não as usa (testado: acrescentá-las **não melhora** o teste, R² 0,36 vs 0,38). |
+| Colunas vazias | Centros de `IMPREGNAR` e `LAVAR_A_SECO` (100 % vazios) – tratados como etapa sem centro. |
+| Novas variáveis | Rota de produção (sequência de etapas), nº de etapas, nº de turnos/passagens, peso do 3.º turno, combinações Material×Centros e Família×Centros, `log(quantidade)`. |
+| Alta cardinalidade | `Material`, `Família`, `Rota`, `Centros` e combinações: *target encoding* suavizado calculado **fora-da-amostra (5-fold agrupado por ordem)** no treino, para evitar sobreajuste. |
+| Variáveis de ano | `cod_ano` não entra no modelo (não é extrapolável); `cod_mes` entra como sazonalidade. |
+
+## 3. Exploração: o que os dados mostram
+
+- **Cliente:** HB 19,3 %, Outros 17,2 %, I 9,6 %. “Outros” concentra 80 % do defeituoso por volume.
+- **Segmento de tecido:** Branco TF 29,4 %, Cor TP 24,8 %, Preto 14,9 %, Cor TF 13,5 %, Mesclas 9,3 %.
+- **Dimensão do lote:** lotes ≤ 35 un. têm 31,8 % e 35–100 un. 20,8 %; os de 170–250 un. 13,4 %.
+- **Tipo de tecido:** Cetins 29,1 %, Panamá 24,0 %, Double Face 17,2 %, Dobby 8,6 %.
+- **Composição:** Algodão outros (20,5 %) e Fibras artificiais (20,4 %) vs. Poliéster/Viscose (9,5 %).
+- **Antiguidade:** artigos *one-shot* 21,1 % vs. contínuos 13,9 %.
+- **Sazonalidade:** dezembro 19,5 %, setembro–outubro 16,7 %; abril 13,1 %.
+- **Famílias críticas:** COCONUT (60 %), CUTE TWILL (51 %), WANG (36 %), KELLY, CUTE e POWERMAX (≈ 32 %). Em volume, COLETTE gera 13 % do defeituoso.
+- **Materiais:** 457 dos 2 426 materiais com ≥ 10 lotes têm > 30 % de defeituoso; o material genérico `TC517600040` (9 578 lotes) pesa sozinho 6,3 %.
+
+## 4. Causas do defeituoso
+
+Importância por tema (contribuições exactas da árvore, amostra de 30 000 lotes):
+
+| Tema | Peso |
+|---|---|
+| Histórico do artigo (material/família) | 43,8 % |
+| Características (cor, fio, composição, ligamento) | 15,5 % |
+| Dimensão do lote | 10,1 % |
+| Centros de trabalho | 7,3 % |
+| Turnos | 6,3 % |
+| Antiguidade do artigo | 4,8 % |
+| Tempos (stock / operação / decisão) | 4,8 % |
+| Etapas do processo | 3,3 % |
+| Mês | 2,5 % |
+| Cliente | 1,5 % |
+
+**Etapas** (observado, com vs. sem): Tingir 24,2 % vs 13,8 %; Abrir 23,1 % vs 13,5 %; Maturar 18,8 % vs 14,4 %; Impregnar 19,3 % vs 14,9 %. Etapas “de acabamento” (Acabar+Fixar, Enrolar, Lavar, Sanforizar) aparecem com menos defeituoso porque se associam a artigos mais simples.
+
+**Centros de trabalho** (≥ 300 lotes):
+
+| Etapa | Melhor | Pior |
+|---|---|---|
+| Tingir | PTMS0002 20,5 % | PJET0012/13/14 32–35 %; PFUK0001 28,4 % |
+| Secar | PRM20002 13,1 % | PRM40001 32,3 %; PADU0001 32,6 % |
+| Acabar | PRM40004 11,0 % | PRM40001 25,0 % |
+| Ramular | PRM40005 12,4 % | PRM40001 27,9 % |
+| Enrolar | PESD0001 12,6 % | PENR0003 24,7 % |
+| Lavar | PPC20002 12,3 % | PBRQ0002 21,8 % |
+| Maturar | PBFM0001 17,9 % | PCBM0001 26,9 % |
+
+`PRM40001` é o pior centro em três etapas (Acabar, Ramular, Secar) e está acima da média numa quarta (Acabar+Fixar, 19,4 %): **sinal forte de problema de equipamento/procedimento**.
+
+**Tempos:** operação > 14 dias 22,8 % vs 13–14 % até 7 dias; decisão > 14 dias 26,8 % vs 14,6 % em 0–2 dias. Esperar degrada o tecido ou revela lotes problemáticos.
+
+**Turnos:** o 3.º turno **não** surge como pior (13,1 % quando > 50 % das passagens são nocturnas vs 17,9 % sem 3.º turno). A suspeita habitual de “turno da noite” não é sustentada pelos dados.
+
+> As comparações observadas misturam efeito do artigo. O separador *Causas → Efeito isolado* da app avalia cada variável com o resto fixo (efeito ajustado).
+
+## 5. Modelo preditivo
+
+**Algoritmo:** LightGBM (objectivo *cross-entropy* sobre % defeituoso, saída em [0,1]), early stopping em 15 % do treino separado por ordem de produção, reajustado em todo o treino. **Estimado apenas na amostra de treino.**
+
+| Métrica | Treino | Teste | Baseline segmentos (teste) | Baseline média (teste) |
+|---|---|---|---|---|
+| R² (por lote) | 0,49 | **0,39** | 0,07 | 0,00 |
+| MAE (p.p.) | 13,1 | **14,3** | 19,8 | 21,0 |
+| AUC (lote ≥ 30 %) | 0,91 | **0,86** | 0,67 | 0,50 |
+| PR-AUC (lote ≥ 30 %) | 0,73 | **0,62** | 0,27 | 0,15 |
+| % def. real / previsto | 15,6 / 14,8 | 15,5 / 14,7 | 15,5 / 15,8 | 15,5 / 17,7 |
+| Erro de volume | -5,1 % | -5,3 % | +1,6 % | +14,0 % |
+| Precisão / recall do alerta (previsto ≥ 25 %) | 0,61 / 0,70 | **0,53 / 0,61** | 0,31 / 0,35 | – |
+
+Leitura:
+- Gap treino → teste moderado (R² 0,49 → 0,39): ligeiro sobreajuste, não colapso.
+- **Calibração por decil (teste):** previsto 2,9 % / real 2,6 % no decil mais seguro; 56,4 % / 65,8 % no decil mais arriscado. O modelo ordena bem e **subestima ligeiramente os lotes extremos** (efeito da natureza bimodal do alvo).
+- **Concentração:** top 10 % de lotes por risco → 33 % do defeituoso; top 20 % → 50 %; top 30 % → 62 %.
+- Lotes com previsão ≥ 30 % (13,6 % dos lotes no teste) têm defeituoso real de 58,7 %.
+- Limitação: o ponto de partida mais forte é o histórico do material. Para materiais **novos** a previsão apoia-se nas restantes características e é menos precisa.
+
+## 6. Solução: app Streamlit
+
+| Página | Para quem | O que faz |
+|---|---|---|
+| Resumo executivo | Administração | KPIs, evolução, concentração do defeituoso, potencial de poupança ajustável. |
+| Explorar produção | Equipas de produção | Filtros (ano, cliente, tecido, composição, lote), análise por qualquer dimensão ou centro de trabalho, cruzamentos 2D, evolução mensal, famílias/materiais críticos. |
+| Causas | Qualidade / engenharia | Importância por tema, efeito isolado ajustado, etapas, centros, turnos e tempos. |
+| Simulador de lote | Planeamento | Parte de um material/família, permite alterar quantidade, mês, cliente, etapas, centros, tempos e turnos; devolve % e unidades defeituosas previstas, intervalo típico, probabilidade de lote crítico (≥ 50 %), factores de risco e **recomendações (até 3 alterações)**. |
+| Modelo preditivo | Equipa de dados | Métricas treino/teste, ganhos, calibração, previsto vs real. |
+
+As recomendações do simulador só propõem alterações de centro de trabalho já realizadas no histórico para o mesmo material (≥ 3 lotes) e mudanças de tempos de stock/operação/decisão, e só se reduzirem o risco previsto em mais de 1 p.p.
+
+## 7. Plano de acção sugerido
+
+1. **Triagem (0–30 dias):** aplicar o simulador a todos os lotes planeados; lotes com risco ≥ 30 % entram em fila de revisão (13,6 % dos lotes, ≈ 40 % do defeituoso).
+2. **Auditoria técnica:** `PRM40001` (3 etapas), tingimento `PJET0012/13/14`/`PFUK0001`, enroladora `PENR0003`, lavagem `PBRQ0002`.
+3. **Disciplina de prazos:** limitar operação > 14 dias e decisão > 7 dias (alvo: reduzir a cauda 15+).
+4. **Artigos:** plano por família/material crítico (COCONUT, CUTE TWILL, WANG, KELLY…); considerar não aceitar lotes < 35 un. sem receita validada.
+5. **Piloto controlado:** testar as recomendações em A/B em 2–3 famílias para medir o ganho causal antes de generalizar.
+
+## 8. Limitações e próximos passos
+
+- Padrões são **associações**, não causalidade; o piloto confirma.
+- A divisão treino/teste é por lote e uma ordem de produção pode ter lotes nas duas amostras. Num uso real, validar com partição temporal.
+- `Quantidade_Real_Produzida` é usada como proxy da quantidade planeada.
+- Tempos T19–T21 podem ser em parte consequência de problemas (retrabalho); o modelo sem tempos tem R² 0,36 vs 0,38.
+- Melhorias: classificador dedicado a lote crítico, intervalos de previsão por *quantile regression*, custo por unidade defeituosa para converter o simulador em euros.
+
+## 9. Como executar
+
+```powershell
+.\.venv\Scripts\python.exe src\train.py      # treina e grava artifacts\ (apenas se quiser re-treinar)
+.\.venv\Scripts\python.exe -m streamlit run app\app.py
+```
+
+Estrutura: `src/` (preparação, modelo, treino), `app/` (aplicação), `data/textil.txt` (dados), `artifacts/` (resultados do treino), `docs/` (este relatório). Ver o `README.md` da raiz.
+
+## Anexo – Dicionário de variáveis e papel no modelo
+
+O dicionário fornecido pela empresa confirma as decisões de §2.
+
+| Variáveis | Significado | Papel |
+|---|---|---|
+| `cod_ano`, `cod_mes` | Ano, mês | Só o mês entra (sazonalidade) |
+| `Ordem_producao`, `Lote` | Identificadores | Não entram; a ordem serve para separar grupos na validação |
+| `Material`, `Familia` | Artigo | Entram (*target encoding*) |
+| `T01`–`T04`, `T05_*`, `T06`, `T07`, `T11`, `T12`, `Tipo_tecido`, `Ponto_base`, `Num_Fios`, `Mat_F*_TRAMA/TEIA` | Segmentos de tecido, cliente, dimensão, composição, titulagem, cor, fio | Entram |
+| `T08` subcontratação, `T13` Olicor | Flags de processo | Entram |
+| `T17`, `T18` | Antiguidade do artigo | Entram |
+| `T19`, `T20`, `T21` | Tempo em stock, de operação e de decisão | Entram (ver limitações) |
+| `processo_*`, `processo_*_Centro_trab` | Etapas e centros de trabalho | Entram |
+| `Turno_1..3_Count/Flag` | Operações por turno | Entram |
+| `Quantidade_Real_Produzida` | Quantidade produzida | Entra (proxy da quantidade planeada) |
+| `T09`, `T14` | % defeituoso na revista prévia (duplicadas) | **Excluídas**: resultado de inspecção |
+| `T10` | % defeituoso na revista final | **Excluída**: igual ao alvo |
+| `T15` | % defeituoso na revista de tingimento | **Excluída**: resultado de inspecção |
+| `Nr_Operacoes_Ultimacao`, `Nr_Op_Acrescentada_Ultimacao`, `T16` | Operações de ultimação (e adicionais, i.e. retrabalho) | **Excluídas**: só se conhecem após a produção |
+| `Quantidade_Defeituoso_Produzido`, `PERC_DEF` | Alvo | Alvo |
+| `amostra` | Treino / teste | Respeitada |

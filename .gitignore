@@ -1,0 +1,7 @@
+/.venv/
+__pycache__/
+
+/data/textil.txt
+.streamlit/secrets.toml
+.env
+.vs/
