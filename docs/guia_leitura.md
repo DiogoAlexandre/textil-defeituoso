@@ -75,7 +75,7 @@ Se não aparecerem recomendações, não é erro: não há alternativa suportada
 |---|---|---|---|
 | R² | 0,49 | 0,39 | Parte da variação entre lotes que o modelo explica. Os 61 % restantes dependem de factores não observados |
 | MAE (p.p.) | 13,1 | 14,3 | Erro médio por lote, em pontos percentuais |
-| AUC (lote ≥ 30 %) | 0,91 | 0,86 | Probabilidade de um lote mau ter risco superior ao de um bom. 0,5 = acaso |
+| AUC (lote ≥ 30 %) | 0,90 | 0,86 | Probabilidade de um lote mau ter risco superior ao de um bom. 0,5 = acaso |
 | % def. real / previsto | 15,6 / 14,8 | 15,5 / 14,7 | O modelo subestima o total em cerca de 5 % |
 | Precisão / recall do alerta (previsto ≥ 25 %) | 0,61 / 0,70 | 0,53 / 0,61 | Em 100 alertas, 53 são lotes ≥ 30 %; o alerta apanha 61 % desses lotes |
 
