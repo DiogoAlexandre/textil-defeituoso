@@ -14,6 +14,8 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+from estatistica import (ASSIMETRIA_FORTE, POSTHOC, VARS_ACP, acp, grupos, ic_por_grupo, kmo_bartlett, kmo_classe,
+                         magnitude, matriz_acp, perfil_materiais, qui_quadrado, testes_fator)
 from model import base_name
 from prepare import CENTROS, PROCESSOS, QTY, TARGET, add_derived
 
@@ -135,6 +137,21 @@ INFO = {
 
 **Atenção:** são associações no histórico, não causalidade. Validar num piloto.
 """,
+    "estatistica": """
+**Para que serve:** confirmar com inferência estatística o que as outras páginas mostram (matéria de ADBI).
+
+- **Testes de hipóteses:** H0 diz que a % de defeituoso é igual em todos os níveis do factor. Segue o fluxo dos slides:
+  1. Normalidade: Shapiro-Wilk se n ≤ 50, Kolmogorov-Smirnov (Lilliefors) se n > 50. Se for rejeitada, verifica-se se o TLC se pode invocar. Homogeneidade: Levene.
+  2. Pressupostos cumpridos → **ANOVA + Tukey**. Variâncias diferentes → **Welch / Brown-Forsythe + Games-Howell**. Sem normalidade nem TLC → **Kruskal-Wallis + Dunn**. O teste recomendado aparece com ★ e os outros ficam para comparação.
+  3. O **qui-quadrado** testa a independência entre o factor e o "lote crítico" (≥30%).
+- **Violino + boxplot:** o violino mostra a forma da distribuição. O boxplot no centro mostra os quartis, a mediana e os bigodes.
+- **Tamanho do efeito:** com 160 mil lotes quase tudo dá p < 0,05. Ler sempre η², ε² e o V de Cramér (desprezável / pequeno / médio / grande). Reduzir a amostra mostra como o p-valor depende de n.
+- **Intervalos de confiança:** média da % por lote (t-Student) e proporção de lotes críticos (aproximação normal). Um nível é diferente da média global quando o intervalo não a cruza.
+- **Correlação e ACP:** variáveis de processo conhecidas no planeamento. KMO e Bartlett validam a adequação. O nº de componentes compara três critérios: Kaiser (valor próprio > 1), ≥70% da variância acumulada e o scree plot. A rotação varimax facilita a interpretação.
+- **Clusters:** materiais (≥10 lotes) agrupados pelo perfil de processo. O Ward (dendrograma) e o cotovelo/silhueta sugerem o nº de grupos, e o K-Means faz a partição final. O defeituoso não entra na formação dos grupos; serve só para os caracterizar.
+
+**Atenção:** os lotes da mesma ordem de produção não são totalmente independentes, por isso os p-valores são optimistas.
+""",
     "simulador": """
 **Para que serve:** prever o defeituoso de um lote antes de o produzir.
 
@@ -180,7 +197,7 @@ MODEL = PM["model"]
 st.sidebar.title("Textil Insight")
 st.sidebar.caption("Menos defeituoso, mais margem.")
 pagina = st.sidebar.radio("Navegação", ["Resumo executivo", "Explorar produção", "Causas do defeituoso",
-                                          "Simulador de lote", "Modelo preditivo"])
+                                          "Análise estatística", "Simulador de lote", "Modelo preditivo"])
 
 
 # =============================================================== RESUMO
@@ -418,6 +435,387 @@ def pg_causas():
         st.plotly_chart(f, use_container_width=True)
 
 
+# =============================================================== ANALISE ESTATISTICA
+CRITICO = 0.30
+
+
+def fp(p: float) -> str:
+    return "< 0.001" if p < 0.001 else f"{p:.3f}"
+
+
+def decisao(p: float, alpha: float) -> str:
+    return "**rejeita-se H0**" if p < alpha else "**não se rejeita H0**"
+
+
+def _amostra_testes(amostra: str, n: int | None) -> pd.DataFrame:
+    df = L if amostra == "Todas" else L[L.amostra == amostra]
+    return df.sample(n, random_state=7) if n and n < len(df) else df
+
+
+@st.cache_data(show_spinner="A correr os testes...")
+def st_testes(fator: str, amostra: str, n: int | None, min_n: int, alpha: float):
+    df = _amostra_testes(amostra, n)
+    gs = grupos(df, fator, TARGET, min_n=min_n)
+    if len(gs) < 2:
+        return None
+    r = testes_fator(gs, alpha)
+    r["qui"] = qui_quadrado(df, fator, df[TARGET] >= CRITICO, list(gs))
+    r["box"] = pd.concat([pd.DataFrame({"grupo": k, "pct": 100 * v}) for k, v in gs.items()]).sample(
+        frac=1, random_state=1).groupby("grupo", sort=False).head(3000)
+    return r
+
+
+@st.cache_data(show_spinner="A calcular comparações múltiplas...")
+def st_posthoc(fator: str, amostra: str, n: int | None, min_n: int, metodo: str) -> pd.DataFrame:
+    return POSTHOC[metodo](grupos(_amostra_testes(amostra, n), fator, TARGET, min_n=min_n))
+
+
+@st.cache_data(show_spinner="A calcular correlações e ACP...")
+def st_acp(metodo: str, n_comp: int | None):
+    X = matriz_acp(L)
+    corr = X.assign(**{"% defeituoso": L[TARGET]}).corr(method=metodo.lower())
+    return corr, kmo_bartlett(X), acp(X, n_comp)
+
+
+@st.cache_data(show_spinner="A formar clusters...")
+def st_clusters(min_lotes: int, base: str, k: int):
+    from scipy.cluster.hierarchy import linkage
+    from sklearn.cluster import KMeans
+    from sklearn.metrics import silhouette_score
+    P = perfil_materiais(L, TARGET, QTY, "Quantidade_Defeituoso_Produzido", min_lotes)
+    Z = (P[list(VARS_ACP)] - P[list(VARS_ACP)].mean()) / P[list(VARS_ACP)].std(ddof=0)
+    Z = Z.fillna(0)
+    a = acp(P[list(VARS_ACP)].fillna(P[list(VARS_ACP)].median())) if base.startswith("Componentes") else None
+    S = a["scores"] if a is not None else Z
+    curva = []
+    for kk in range(2, 10):
+        km = KMeans(kk, n_init=10, random_state=0).fit(S)
+        curva.append({"k": kk, "inercia": km.inertia_,
+                      "silhueta": silhouette_score(S, km.labels_, sample_size=min(2000, len(S)), random_state=0)})
+    lk = linkage(S.sample(min(len(S), 400), random_state=0), method="ward")
+    km = KMeans(k, n_init=10, random_state=0).fit(S)
+    # numerar os clusters por % defeituoso crescente, para a leitura ser estavel
+    P = P.assign(cl=km.labels_)
+    ordem = P.groupby("cl").apply(lambda g: (g.pct_def * g.produzido).sum() / g.produzido.sum()).sort_values()
+    P["cluster"] = P.cl.map({c: f"Cluster {i + 1}" for i, c in enumerate(ordem.index)})
+    return P.drop(columns="cl"), Z, S, pd.DataFrame(curva), lk, a
+
+
+def nome_componente(pesos: pd.Series, n: int = 3) -> str:
+    top = pesos.abs().sort_values(ascending=False).head(n).index
+    return " · ".join(("−" if pesos[v] < 0 else "") + VARS_ACP[v] for v in top)
+
+
+def pg_estatistica():
+    cabecalho("Análise estatística", "estatistica")
+    st.caption("Inferência clássica sobre a % de defeituoso por lote: testes de hipóteses, intervalos de confiança, "
+               "análise factorial (ACP) e análise de clusters.")
+    t1, t2, t3, t4 = st.tabs(["Testes de hipóteses", "Intervalos de confiança", "Correlação e ACP", "Clusters de materiais"])
+
+    with t1:
+        c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
+        opcoes = [k for k in DIMS if DIMS[k] not in ("cod_mes",)]
+        nome = c1.selectbox("Factor a testar", opcoes, index=opcoes.index("Centro: Secar"),
+                            help="Compara a % de defeituoso por lote entre os níveis deste factor (até 15 níveis com mais lotes).")
+        amostra = c2.selectbox("Amostra", ["Todas", "1_treino", "2_teste"], key="est_amostra")
+        tam = c3.select_slider("Nº de lotes", ["500", "2 000", "10 000", "Todos"], value="Todos",
+                               help="Reduzir n mostra como a significância depende da dimensão da amostra.")
+        alpha = c4.selectbox("Nível de significância α", [0.01, 0.05, 0.10], index=1)
+        n = None if tam == "Todos" else int(tam.replace(" ", ""))
+        min_n = 100 if n is None or n >= 10000 else 20
+        r = st_testes(DIMS[nome], amostra, n, min_n, alpha)
+        if r is None:
+            st.info("Este factor não tem pelo menos dois níveis com lotes suficientes.")
+        else:
+            st.markdown(f"**H0:** a distribuição da % de defeituoso é igual em todos os {r['k']} níveis de *{nome}*.  \n"
+                        f"**H1:** pelo menos um nível difere. ({fmt(r['N'])} lotes; níveis com ≥{min_n} lotes.)")
+            nm = r["normalidade"].assign(media_pct=lambda x: 100 * x.media).sort_values("media_pct")
+            f = px.violin(r["box"], x="grupo", y="pct", box=False, points=False,
+                          color_discrete_sequence=["#9DB4D3"], category_orders={"grupo": list(nm.grupo)},
+                          title="Distribuição da % de defeituoso por lote (até 3 000 lotes por nível): violino + boxplot")
+            f.update_traces(spanmode="hard", width=0.9, name="violino", showlegend=True)
+            f.add_trace(go.Box(x=r["box"].grupo, y=r["box"].pct, name="boxplot (quartis e bigodes)", boxpoints=False,
+                               width=0.18, fillcolor="rgba(255,255,255,0.9)", line=dict(color=PALETA["azul"], width=1.5)))
+            f.add_scatter(x=nm.grupo, y=nm.media_pct, mode="markers", name="média",
+                          marker=dict(color=PALETA["vermelho"], size=10, symbol="diamond"))
+            f.update_layout(xaxis_title=None, yaxis_title="% defeituoso no lote", height=440, boxmode="overlay",
+                            violinmode="overlay", legend=dict(orientation="h", y=1.1))
+            st.plotly_chart(f, use_container_width=True)
+            st.caption("Cada violino mostra a forma da distribuição (mais largo = mais lotes com esse valor). Dentro de cada "
+                       "um está o **boxplot**: a caixa vai do 1.º ao 3.º quartil, o traço é a mediana e os **bigodes** "
+                       "estendem-se até ao valor mais extremo dentro de 1,5 × a amplitude interquartil. Aqui os bigodes "
+                       "chegam quase sempre aos 100% e as duas 'bossas' do violino (perto de 0% e de 100%) mostram a "
+                       "bimodalidade, que o boxplot sozinho esconde.")
+
+            st.subheader("1. Pressupostos dos testes paramétricos")
+            st.markdown("Regras dos slides (ADBI_03, pp. 25–26): **n ≤ 50 → Shapiro-Wilk**; **n > 50 → Kolmogorov-Smirnov** "
+                        "(correcção de Lilliefors). Se a normalidade for rejeitada, invoca-se o **Teorema do Limite Central** "
+                        "quando 31 ≤ n ≤ 50 e assimetria/EP ∈ ±z, ou n > 50 e a distribuição não é fortemente assimétrica "
+                        f"(|assimetria| ≤ {ASSIMETRIA_FORTE:g}).")
+            nm = r["normalidade"]
+            tn = pd.DataFrame({
+                "Nível": nm.grupo, "n": nm.n, "Teste": nm.teste, "Estatística": nm.estatistica.round(4),
+                "p-valor": [("> 0.10" if np.isnan(p) else fp(p)) for p in nm.p],
+                "Normalidade": np.where(nm.rejeita, "rejeitada", "não rejeitada"),
+                "Assimetria": nm.assimetria.round(2), "TLC aplicável?": nm.tlc})
+            st.dataframe(tn, use_container_width=True, hide_index=True)
+            lev_s, lev_p = r["levene"]
+            c1, c2, c3 = st.columns(3)
+            c1.metric("Normalidade", f"{int(nm.rejeita.sum())}/{r['k']} níveis rejeitam",
+                      f"{int((~nm.normal_ok).sum())} sem TLC aplicável", delta_color="off", delta_arrow="off")
+            c2.metric("Homogeneidade (Levene)", f"W = {lev_s:.1f}", f"p {fp(lev_p)}", delta_color="off", delta_arrow="off",
+                      help="Levene centrado na mediana. H0: variâncias iguais entre níveis.")
+            teste_rec, post_rec = r["rota"]
+            c3.metric("Caminho recomendado", teste_rec, f"post-hoc: {post_rec}", delta_color="off", delta_arrow="off",
+                      help="Fluxo dos slides (ADBI_03, p. 55 e 57): pressupostos cumpridos → ANOVA + Tukey; variâncias "
+                           "diferentes → Welch / Brown-Forsythe + Games-Howell; sem normalidade nem TLC → Kruskal-Wallis.")
+
+            st.subheader("2. Testes de igualdade entre níveis")
+            fa, gl1, gl2, pa, eta2 = r["anova"]
+            fw, wd1, wd2, pw = r["welch"]
+            fb, bd1, bd2, pb = r["brown_forsythe"]
+            h, glk, pk, eps2 = r["kruskal"]
+            rec = {"ANOVA": "ANOVA one-way (F)", "Welch": "ANOVA de Welch", "Kruskal-Wallis": "Kruskal-Wallis (H)"}[teste_rec]
+            linhas = [
+                ["ANOVA one-way (F)", f"F({gl1}, {gl2}) = {fa:.1f}", pa, f"η² = {eta2:.3f} ({magnitude(eta2, 'eta2')})",
+                 "Médias; exige normalidade (ou TLC) e variâncias iguais"],
+                ["ANOVA de Welch", f"F({wd1}, {wd2:.0f}) = {fw:.1f}", pw, f"η² = {eta2:.3f} ({magnitude(eta2, 'eta2')})",
+                 "Médias; não exige variâncias iguais"],
+                ["Brown-Forsythe", f"F*({bd1}, {bd2:.0f}) = {fb:.1f}", pb, f"η² = {eta2:.3f} ({magnitude(eta2, 'eta2')})",
+                 "Médias; não exige variâncias iguais"],
+                ["Kruskal-Wallis (H)", f"H({glk}) = {h:.1f}", pk, f"ε² = {eps2:.3f} ({magnitude(eps2, 'eta2')})",
+                 "Não paramétrico (ordens); não exige normalidade"],
+            ]
+            tab = pd.DataFrame([[("★ " if l[0] == rec else "") + l[0], l[1], fp(l[2]), l[3], l[4]] for l in linhas],
+                               columns=["Teste", "Estatística", "p-valor", "Tamanho do efeito", "Nota"])
+            st.dataframe(tab, use_container_width=True, hide_index=True)
+            p_rec, ef, ef_nome = {"ANOVA": (pa, eta2, "η²"), "Welch": (pw, eta2, "η²"),
+                                  "Kruskal-Wallis": (pk, eps2, "ε²")}[teste_rec]
+            st.markdown(f"**Conclusão (α = {alpha}), pelo teste recomendado ({teste_rec}):** {decisao(p_rec, alpha)}. "
+                        + (f"A % de defeituoso difere entre os níveis de *{nome}*, com efeito "
+                           f"**{magnitude(ef, 'eta2')}** ({ef_nome} = {ef:.3f}: o factor explica cerca de "
+                           f"{100 * ef:.1f}% da variabilidade)." if p_rec < alpha else
+                           "Os dados não mostram diferenças entre os níveis."))
+
+            if r["k"] > 2 and p_rec < alpha:
+                st.subheader("3. Comparações múltiplas a posteriori")
+                opts = list(POSTHOC)
+                metodo = st.radio("Teste post-hoc", opts, index=opts.index(post_rec), horizontal=True,
+                                  help="Slides (ADBI_03, p. 57): variâncias homogéneas → Tukey (ou Scheffé, Bonferroni); "
+                                       "variâncias heterogéneas → Games-Howell (ou Dunnett's C). Após Kruskal-Wallis, "
+                                       "comparações por pares de Dunn com Bonferroni (as que o SPSS apresenta).")
+                dn = st_posthoc(DIMS[nome], amostra, n, min_n, metodo)
+                niveis = list(r["normalidade"].grupo)
+                M = pd.DataFrame(np.nan, index=niveis, columns=niveis)
+                for _, row in dn.iterrows():
+                    M.loc[row.A, row.B] = M.loc[row.B, row.A] = row.p_aj
+                f = px.imshow(M, text_auto=".3f", color_continuous_scale=[[0, PALETA["verde"]], [alpha, "#E8F3EF"],
+                                                                         [alpha + 1e-9, "#FFFFFF"], [1, "#FFFFFF"]],
+                              zmin=0, zmax=1, aspect="auto", labels=dict(color="p ajustado"),
+                              title=f"{metodo}: p-valores ajustados (verde = diferença significativa, p < {alpha})")
+                f.update_layout(height=max(350, 32 * len(niveis)), coloraxis_showscale=False)
+                st.plotly_chart(f, use_container_width=True)
+                ns = dn[dn.p_aj >= alpha]
+                st.caption(f"{len(dn) - len(ns)} de {len(dn)} pares diferem significativamente. "
+                           + ("Pares sem diferença: " + "; ".join(f"{a} ≈ {b}" for a, b in zip(ns.A, ns.B))
+                              if 0 < len(ns) <= 15 else ""))
+
+            st.subheader("4. Independência com o lote crítico (qui-quadrado)")
+            q = r["qui"]
+            tb = q["tabela"]
+            pct = (100 * tb[True] / tb.sum(1)).rename("% lotes críticos").reset_index()
+            pct.columns = ["nivel", "pct"]
+            c1, c2 = st.columns([2, 1])
+            f = px.bar(pct.sort_values("pct"), x="nivel", y="pct", text=pct.sort_values("pct").pct.round(1),
+                       color="pct", color_continuous_scale=ESCALA,
+                       title=f"% de lotes críticos (≥{CRITICO:.0%} defeituoso) por nível")
+            f.add_hline(y=100 * tb[True].sum() / tb.to_numpy().sum(), line_dash="dot", line_color=PALETA["cinza"],
+                        annotation_text="global")
+            f.update_layout(xaxis_title=None, yaxis_title="% lotes críticos", coloraxis_showscale=False)
+            c1.plotly_chart(f, use_container_width=True)
+            c2.metric("χ²", fmt(q["chi2"]), f"gl = {q['gl']}; p {fp(q['p'])}", delta_color="off", delta_arrow="off")
+            c2.metric("V de Cramér", f"{q['cramer_v']:.3f}", magnitude(q["cramer_v"], "v"), delta_color="off", delta_arrow="off")
+            c2.markdown(f"H0: o factor e o lote crítico são independentes → {decisao(q['p'], alpha)}.")
+            if q["pct_esp_baixo"] > 20:
+                c2.warning(f"{q['pct_esp_baixo']:.0f}% das frequências esperadas < 5: o teste pode não ser fiável.")
+
+    with t2:
+        c1, c2, c3 = st.columns([2, 1, 1])
+        nome = c1.selectbox("Dimensão", list(DIMS), index=0, key="ic_dim")
+        conf = c2.selectbox("Confiança", [0.90, 0.95, 0.99], index=1, format_func=lambda x: f"{x:.0%}")
+        metrica = c3.radio("Parâmetro", ["Média da % por lote", "Proporção de lotes críticos"])
+        ev = L[TARGET] >= CRITICO
+        ic = ic_por_grupo(L, DIMS[nome], TARGET, ev, conf)
+        glob = ic_por_grupo(L.assign(_t="Global"), "_t", TARGET, ev, conf).iloc[0]
+        col, lo, hi = ("media", "media_lo", "media_hi") if metrica.startswith("Média") else ("prop", "prop_lo", "prop_hi")
+        ic = ic[ic.g != "-"].sort_values("n", ascending=False).head(25).sort_values(col)
+        ref, rlo, rhi = glob[col], glob[lo], glob[hi]
+        ic["posição"] = np.where(ic[lo] > rhi, "Acima da média global",
+                                 np.where(ic[hi] < rlo, "Abaixo da média global", "Não difere"))
+        cores = {"Acima da média global": PALETA["vermelho"], "Abaixo da média global": PALETA["verde"],
+                 "Não difere": PALETA["cinza"]}
+        f = go.Figure()
+        for pos, cor in cores.items():
+            s = ic[ic["posição"] == pos]
+            f.add_scatter(x=100 * s[col], y=s.g, mode="markers", name=pos, marker=dict(color=cor, size=10),
+                          error_x=dict(type="data", symmetric=False, array=100 * (s[hi] - s[col]),
+                                       arrayminus=100 * (s[col] - s[lo]), color=cor, thickness=2),
+                          customdata=np.c_[s.n, 100 * s[lo], 100 * s[hi]],
+                          hovertemplate="%{y}<br>%{x:.2f}% [%{customdata[1]:.2f}; %{customdata[2]:.2f}]<br>n = %{customdata[0]}")
+        f.add_vrect(x0=100 * rlo, x1=100 * rhi, fillcolor=PALETA["azul"], opacity=0.15, line_width=0)
+        f.add_vline(x=100 * ref, line_dash="dot", line_color=PALETA["azul"], annotation_text=f"global {100 * ref:.1f}%",
+                    annotation_position="bottom right")
+        f.update_layout(height=max(420, 34 * len(ic)), xaxis_title=f"{metrica} (%) com IC a {conf:.0%}", yaxis_title=None,
+                        yaxis=dict(type="category", tickmode="array", tickvals=list(ic.g), categoryorder="array",
+                                   categoryarray=list(ic.g)),
+                        legend=dict(orientation="h", y=1.08))
+        st.plotly_chart(f, use_container_width=True)
+        st.caption("Média: x̄ ± t(n−1) · s/√n. Proporção: p̂ ± z · √(p̂(1−p̂)/n). Níveis com ≥30 lotes (os 25 maiores). "
+                   "A média da % por lote é diferente da % ponderada por volume das outras páginas.")
+        mostrar = ic[["g", "n", col, lo, hi, "posição"]].copy()
+        mostrar[[col, lo, hi]] = (100 * mostrar[[col, lo, hi]]).round(2)
+        mostrar.columns = ["Nível", "Lotes", "Estimativa (%)", "Limite inferior (%)", "Limite superior (%)", "Posição"]
+        st.dataframe(mostrar.sort_values("Estimativa (%)", ascending=False), use_container_width=True, hide_index=True)
+
+    with t3:
+        c1, c2 = st.columns([1, 3])
+        metodo = c1.radio("Correlação", ["Spearman", "Pearson"],
+                          help="Spearman (ordens) é mais robusta a variáveis binárias e à assimetria da % defeituoso.")
+        corr, kb, _ = st_acp(metodo, None)
+        rot = {**VARS_ACP, "% defeituoso": "% defeituoso"}
+        cm = corr.rename(index=rot, columns=rot)
+        f = px.imshow(cm.round(2), text_auto=".2f", color_continuous_scale="RdBu_r", zmin=-1, zmax=1, aspect="auto",
+                      title=f"Matriz de correlações ({metodo})")
+        f.update_layout(height=720)
+        f.update_traces(textfont_size=8)
+        c2.plotly_chart(f, use_container_width=True)
+        cy = corr["% defeituoso"].drop("% defeituoso").rename(index=VARS_ACP).sort_values()
+        f = px.bar(cy, x=cy.values, y=cy.index, orientation="h", color=cy.values, color_continuous_scale="RdBu_r",
+                   range_color=[-0.2, 0.2], title="Correlação com a % defeituoso")
+        f.update_layout(height=720, xaxis_title=None, yaxis_title=None, coloraxis_showscale=False)
+        c1.plotly_chart(f, use_container_width=True)
+
+        st.subheader("Análise de Componentes Principais")
+        c = st.columns(3)
+        c[0].metric("KMO", f"{kb['kmo']:.3f}", kmo_classe(kb["kmo"]), delta_color="off", delta_arrow="off",
+                    help="Kaiser-Meyer-Olkin: compara correlações com correlações parciais. ≥0,7 média; ≥0,8 boa.")
+        c[1].metric("Bartlett (esfericidade)", f"χ² = {fmt(kb['bartlett_chi2'])}",
+                    f"gl = {kb['bartlett_gl']:.0f}; p {fp(kb['bartlett_p'])}", delta_color="off", delta_arrow="off",
+                    help="H0: a matriz de correlações é a identidade (variáveis não correlacionadas).")
+        msa_baixo = kb["msa"][kb["msa"] < 0.5].rename(index=VARS_ACP)
+        c[2].metric("Variáveis com MSA < 0,5", len(msa_baixo), ", ".join(msa_baixo.index) or "nenhuma", delta_color="off", delta_arrow="off",
+                    help="Medida de adequação individual. Abaixo de 0,5 a variável contribui pouco para a estrutura comum.")
+        _, _, a0 = st_acp(metodo, None)
+        k70 = int((a0["var"].pct_acum < 70).sum() + 1)
+        st.markdown("**Critérios de extracção (slides ADBI_04, p. 35):** "
+                    f"Kaiser (valor próprio > 1) → **{a0['k']} componentes** "
+                    f"({a0['var'].pct_acum.iloc[a0['k'] - 1]:.1f}% da variância); "
+                    f"percentagem de variância acumulada ≥ 70% → **{k70} componentes** "
+                    f"({a0['var'].pct_acum.iloc[k70 - 1]:.1f}%); "
+                    "scree plot → reter as componentes antes de a curva ficar paralela ao eixo dos XX.")
+        k = st.slider("Nº de componentes a reter", 2, 12, int(a0["k"]),
+                      help=f"Por defeito o critério de Kaiser ({a0['k']}). O critério dos 70% de variância sugere {k70}.")
+        _, _, a = st_acp(metodo, k)
+        c1, c2 = st.columns(2)
+        v = a["var"].head(15).reset_index(names="comp")
+        f = go.Figure()
+        f.add_bar(x=v.comp, y=v.valor_proprio, name="Valor próprio", marker_color=[
+            PALETA["azul"] if i < k else "#C9D6E8" for i in range(len(v))])
+        f.add_scatter(x=v.comp, y=v.pct_acum, name="% variância acumulada", yaxis="y2",
+                      line=dict(color=PALETA["laranja"], width=3))
+        f.add_scatter(x=[v.comp.iloc[0], v.comp.iloc[-1]], y=[70, 70], yaxis="y2", mode="lines", name="70% da variância",
+                      line=dict(color=PALETA["laranja"], dash="dot", width=1.5))
+        f.add_hline(y=1, line_dash="dot", line_color=PALETA["vermelho"], annotation_text="Kaiser = 1")
+        f.update_layout(title="Scree plot", yaxis_title="Valor próprio", legend=dict(orientation="h", y=1.12),
+                        yaxis2=dict(overlaying="y", side="right", range=[0, 100], title="% acumulada", showgrid=False))
+        c1.plotly_chart(f, use_container_width=True)
+        com = a["comunalidades"].rename(index=VARS_ACP).sort_values()
+        f = px.bar(com, x=com.values, y=com.index, orientation="h", color_discrete_sequence=[PALETA["verde"]],
+                   title="Comunalidades (variância de cada variável explicada)")
+        f.add_vline(x=0.5, line_dash="dot", line_color=PALETA["cinza"])
+        f.update_layout(xaxis_title=None, yaxis_title=None, height=520)
+        c2.plotly_chart(f, use_container_width=True)
+        pesos = a["pesos"].rename(index=VARS_ACP)
+        f = px.imshow(pesos.round(2), text_auto=".2f", color_continuous_scale="RdBu_r", zmin=-1, zmax=1, aspect="auto",
+                      title="Pesos (loadings) após rotação varimax: |peso| ≥ 0,5 define a componente")
+        f.update_layout(height=650)
+        st.plotly_chart(f, use_container_width=True)
+        rc = a["scores"].corrwith(L[TARGET], method="spearman")
+        resumo = pd.DataFrame({
+            "Componente": a["pesos"].columns,
+            "% variância (rodada)": a["pct_rodada"].round(1).to_numpy(),
+            "Variáveis dominantes": [nome_componente(a["pesos"][cc]) for cc in a["pesos"].columns],
+            "Correlação com % defeituoso (Spearman)": rc.round(3).to_numpy(),
+        })
+        st.dataframe(resumo, use_container_width=True, hide_index=True)
+        st.caption(f"{k} componentes explicam {a['var'].pct_acum.iloc[k - 1]:.1f}% da variância das "
+                   f"{len(VARS_ACP)} variáveis. n_etapas e n_passagens ficam de fora por serem somas exactas de outras "
+                   "variáveis. Nulos de Nº de fios e peso do 3.º turno imputados pela mediana.")
+
+    with t4:
+        c1, c2, c3 = st.columns(3)
+        min_lotes = c1.slider("Mínimo de lotes por material", 5, 50, 10, step=5)
+        base = c2.radio("Variáveis de agrupamento", ["Componentes da ACP", "Variáveis padronizadas"],
+                        help="Usar os scores das componentes elimina a redundância entre variáveis correlacionadas.")
+        k = c3.slider("Nº de clusters (K-Means)", 2, 9, 4)
+        P, Z, S, curva, lk, ac = st_clusters(min_lotes, base, k)
+        st.markdown(f"**{fmt(len(P))} materiais** com ≥{min_lotes} lotes, descritos pela média das "
+                    f"{len(VARS_ACP)} variáveis de processo" + (f" resumidas em {ac['k']} componentes." if ac else "."))
+        c1, c2 = st.columns(2)
+        from plotly.figure_factory import create_dendrogram
+        f = create_dendrogram(np.zeros((lk.shape[0] + 1, 1)), linkagefun=lambda _: lk,
+                              color_threshold=lk[-(k - 1), 2] if k > 1 else None)
+        f.update_layout(title="Dendrograma (Ward, amostra de 400 materiais)", xaxis_showticklabels=False,
+                        yaxis_title="Distância de agregação", height=420)
+        c1.plotly_chart(f, use_container_width=True)
+        f = go.Figure()
+        f.add_scatter(x=curva.k, y=curva.inercia, name="Inércia intra-cluster", line=dict(color=PALETA["azul"], width=3))
+        f.add_scatter(x=curva.k, y=curva.silhueta, name="Silhueta média", yaxis="y2",
+                      line=dict(color=PALETA["laranja"], width=3))
+        f.add_vline(x=k, line_dash="dot", line_color=PALETA["vermelho"])
+        f.update_layout(title="Escolha do nº de clusters: cotovelo e silhueta", xaxis_title="k",
+                        yaxis_title="Inércia", legend=dict(orientation="h", y=1.12), height=420,
+                        yaxis2=dict(overlaying="y", side="right", title="Silhueta", showgrid=False))
+        c2.plotly_chart(f, use_container_width=True)
+
+        g = P.groupby("cluster").agg(materiais=("lotes", "size"), lotes=("lotes", "sum"), produzido=("produzido", "sum"),
+                                     pct_criticos=("pct_criticos", "mean"))
+        g["defeituoso"] = P.assign(d=P.pct_def * P.produzido / 100).groupby("cluster").d.sum()
+        g["pct_def"] = 100 * g.defeituoso / g.produzido
+        g = g.reset_index()
+        cz = Z.groupby(P.cluster).mean().rename(columns=VARS_ACP)
+        c1, c2 = st.columns([1, 2])
+        f = px.bar(g, x="cluster", y="pct_def", text=g.pct_def.round(1), color="pct_def", color_continuous_scale=ESCALA,
+                   title="% defeituoso por cluster", hover_data=["materiais", "lotes"])
+        f.add_hline(y=100 * L["Quantidade_Defeituoso_Produzido"].sum() / L[QTY].sum(), line_dash="dot",
+                    line_color=PALETA["cinza"], annotation_text="empresa")
+        f.update_layout(xaxis_title=None, yaxis_title="% defeituoso", coloraxis_showscale=False)
+        c1.plotly_chart(f, use_container_width=True)
+        f = px.imshow(cz.T.round(2), text_auto=".1f", color_continuous_scale="RdBu_r", zmin=-1.5, zmax=1.5, aspect="auto",
+                      title="Perfil dos clusters (média padronizada de cada variável)")
+        f.update_layout(height=650)
+        c2.plotly_chart(f, use_container_width=True)
+
+        kw = testes_fator({c: P.loc[P.cluster == c, "pct_def"].to_numpy() for c in sorted(P.cluster.unique())})["kruskal"]
+        perf = []
+        for cl, row in cz.iterrows():
+            top = row.sort_values()
+            fam = P[P.cluster == cl].Familia.value_counts().head(3).index
+            perf.append({"Cluster": cl,
+                         "Acima da média": ", ".join(top[top > 0.5].index[::-1][:4]) or "—",
+                         "Abaixo da média": ", ".join(top[top < -0.5].index[:4]) or "—",
+                         "Famílias mais frequentes": ", ".join(fam)})
+        st.dataframe(g.round(1).merge(pd.DataFrame(perf), left_on="cluster", right_on="Cluster").drop(columns="Cluster"),
+                     use_container_width=True, hide_index=True)
+        st.markdown(f"**Os clusters diferem no defeituoso?** Kruskal-Wallis sobre a % por material: "
+                    f"H({kw[1]}) = {kw[0]:.1f}, p {fp(kw[2])}, ε² = {kw[3]:.3f} ({magnitude(kw[3], 'eta2')}). "
+                    "O defeituoso não entrou na formação dos grupos, por isso a diferença é uma validação externa: "
+                    "o perfil de processo do artigo está associado ao risco.")
+        sil = curva.set_index("k").silhueta.get(k, np.nan)
+        st.caption(f"Silhueta média para k = {k}: {sil:.2f} (> 0,5 estrutura forte; 0,25–0,5 razoável; < 0,25 fraca, "
+                   "grupos sobrepostos). Clusters numerados por % de defeituoso crescente.")
+
+
 # =============================================================== SIMULADOR
 LEVERS_T = {"T19_SEGMENTO_TEMPO_STOCK": "Tempo em stock", "T20_SEGMENTO_TEMPO_OPERACAO": "Tempo de operação",
             "T21_SEGMENTO_TEMPO_DECISAO": "Tempo de decisão"}
@@ -633,4 +1031,4 @@ def pg_modelo():
 
 
 {"Resumo executivo": pg_resumo, "Explorar produção": pg_explorar, "Causas do defeituoso": pg_causas,
- "Simulador de lote": pg_simulador, "Modelo preditivo": pg_modelo}[pagina]()
+ "Análise estatística": pg_estatistica, "Simulador de lote": pg_simulador, "Modelo preditivo": pg_modelo}[pagina]()

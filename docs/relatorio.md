@@ -5,7 +5,7 @@
 - **Produção analisada:** 160 546 lotes (2020–2024), 24,0 M de unidades produzidas, 3,75 M defeituosas (**15,6 %**).
 - **O problema é concentrado, não difuso.** 15,5 % dos lotes (≥ 30 % de defeituoso) geram **71 %** do defeituoso. Os lotes quase totalmente perdidos (≥ 80 %) são só 10,9 % dos lotes mas valem **58 %** de todo o defeituoso. A maioria dos lotes (71 %) tem ≤ 10 %.
 - **O defeituoso é largamente previsível antes de produzir.** O modelo, estimado só no treino, ordena os lotes por risco com AUC 0,86 no teste (baseline por segmentos: 0,67). Inspeccionar/acompanhar os **20 % de lotes de maior risco apanha 50 %** do defeituoso (10 % → 33 %).
-- **Causas principais** (ver §4): artigo/material (44 % do poder explicativo), características do tecido, dimensão do lote, centros de trabalho, tempos de espera/operação e turnos.
+- **Causas principais** (ver §4): artigo/material (44 % do poder explicativo), características do tecido, dimensão do lote, centros de trabalho, tempos de espera/operação e turnos. Os testes estatísticos (§4.1) confirmam que as diferenças entre centros, clientes, dimensões de lote e tempos não se devem ao acaso. Os maiores efeitos são os do artigo e dos centros de trabalho. O ano e o mês têm efeito desprezável.
 - **Acções imediatas:** auditoria aos centros `PRM40001`, `PJET00xx`/`PFUK0001` (tingimento) e `PENR0003`; limitar tempos de operação > 14 dias; tratamento especial das famílias/materiais de alto risco e de lotes < 35 un.; usar o simulador na pré-aprovação de lotes.
 
 ## 2. Dados e preparação
@@ -73,6 +73,79 @@ Importância por tema (contribuições exactas da árvore, amostra de 30 000 lot
 
 > As comparações observadas misturam efeito do artigo. O separador *Causas → Efeito isolado* da app avalia cada variável com o resto fixo (efeito ajustado).
 
+### 4.1 Validação estatística (inferência clássica)
+
+As diferenças acima foram confirmadas com os métodos de ADBI. Página *Análise estatística* da app, `src/estatistica.py`.
+
+**Pressupostos (regras dos slides, ADBI_03, pp. 25–26 e 55–57).**
+- **Normalidade.** Usa-se o Shapiro-Wilk para n ≤ 50 e o Kolmogorov-Smirnov com correcção de Lilliefors para n > 50. Com 380 a 57 744 lotes por nível, todos os níveis usam o K-S, e o K-S rejeita a normalidade em todos (p < 0,001). A % por lote é bimodal: muitos lotes perto de 0 %, um grupo perto de 100 %.
+- **TLC.** Pelas regras dos slides, com n > 50 pode invocar-se o Teorema do Limite Central se a distribuição não for fortemente assimétrica. Os slides não quantificam este limite; adoptou-se |assimetria| ≤ 1, a regra de Bulmer. No Centro de Secar, 12 dos 14 níveis têm assimetria entre 1,5 e 2,6, por isso o TLC não se pode invocar.
+- **Homogeneidade.** O Levene rejeita a igualdade das variâncias em todos os factores (p < 0,001).
+- **Caminho recomendado** (fluxo da p. 55): **Kruskal-Wallis**, com comparações por pares de **Dunn** (Bonferroni). A ANOVA, a Welch e a Brown-Forsythe, esta seguida de Games-Howell, aparecem para comparação e chegam à mesma decisão.
+- **Lote crítico.** A independência entre o factor e o lote crítico (≥ 30 %) testa-se com o **qui-quadrado**.
+
+| Factor (níveis com ≥ 100 lotes, máx. 15) | Kruskal-Wallis H | p | ε² | Efeito | V de Cramér (lote crítico) |
+|---|---|---|---|---|---|
+| Família (15 maiores) | 7 549 | < 0,001 | 0,092 | médio | 0,17 |
+| Centro: Secar | 6 563 | < 0,001 | 0,065 | médio | 0,19 |
+| Centro: Acabar | 4 179 | < 0,001 | 0,059 | pequeno | 0,16 |
+| Centro: Tingir | 1 156 | < 0,001 | 0,048 | pequeno | 0,11 |
+| Segmento de tecido | 7 369 | < 0,001 | 0,046 | pequeno | 0,18 |
+| Centro: Ramular | 928 | < 0,001 | 0,044 | pequeno | 0,19 |
+| Cliente | 6 722 | < 0,001 | 0,042 | pequeno | 0,10 |
+| Dimensão do lote | 5 805 | < 0,001 | 0,036 | pequeno | 0,14 |
+| Tempo de operação | 5 364 | < 0,001 | 0,033 | pequeno | 0,09 |
+| Nº de etapas | 3 675 | < 0,001 | 0,023 | pequeno | 0,11 |
+| Ano | 409 | < 0,001 | 0,003 | desprezável | 0,05 |
+| Mês | 361 | < 0,001 | 0,002 | desprezável | 0,05 |
+
+Leitura:
+- **Com 160 mil lotes tudo é "significativo"; o que distingue é o tamanho do efeito.** O ano e o mês rejeitam H0, mas o efeito é desprezável (ε² ≤ 0,003). Numa amostra de 500 lotes o ano já não é significativo (p = 0,24). As variações entre anos não são uma tendência.
+- **Os centros de trabalho e a família/artigo têm os maiores efeitos.** Confirma a §4: o centro de Secar explica cerca de 6,5 % da variabilidade (em postos), mais do que o cliente ou a dimensão do lote.
+- **Comparações múltiplas (Secar).** O Dunn dá 75 dos 91 pares diferentes; o Games-Howell, que compara médias, dá 62. `PRM40001` é significativamente pior do que todos os outros centros excepto `PADU0001` (p ajustado = 1), e os dois formam o grupo de pior desempenho. `PRM20002`, `PRM40004` e `PRM40006` não diferem entre si e formam o grupo de melhor desempenho.
+- **Cliente:** os três pares diferem (I < Outros < HB).
+
+**Intervalos de confiança a 95 %** (média da % por lote, t-Student; proporção de lotes críticos, aproximação normal). Global: média 17,6 % [17,5; 17,8], lotes críticos 15,5 % [15,3; 15,7].
+
+| Nível | Média % por lote [IC 95 %] | % lotes críticos [IC 95 %] |
+|---|---|---|
+| Secar `PRM40001` | 37,4 [36,4; 38,4] | 36,8 [35,7; 38,0] |
+| Secar `PRM20002` | 14,2 [14,0; 14,4] | 12,1 [11,8; 12,3] |
+| Cliente HB / I / Outros | 21,6 [20,8; 22,3] / 10,4 [10,2; 10,7] / 19,4 [19,2; 19,6] | 20,2 / 8,3 / 17,2 |
+| Lote ≤ 35 un. | 33,6 [32,7; 34,4] | 31,9 [30,9; 32,9] |
+| Tempo de operação 15+ dias | 25,9 [25,4; 26,4] | 23,8 [23,1; 24,4] |
+
+Os intervalos não se sobrepõem. A diferença de `PRM40001` (cerca de 2,6 vezes o melhor centro) e o efeito dos lotes pequenos e das esperas longas não se explicam pelo acaso da amostragem.
+
+**Correlação e Análise de Componentes Principais.** Usaram-se 24 variáveis de processo conhecidas no planeamento: fios, Olicor, passagens por turno, peso do 3.º turno, etapas e dimensão do lote. Ficaram de fora `n_etapas` e `n_passagens`, que são somas exactas de outras variáveis.
+- Adequação: **KMO = 0,72** (média), Bartlett χ²(276) = 1 506 112, p < 0,001. A ACP justifica-se. Têm MSA < 0,5 o peso do 3.º turno, Gazar e Ramular.
+- O nº de componentes depende do critério (slides ADBI_04, p. 35). O critério de Kaiser retém **7 componentes (63,5 % da variância)**; o critério dos ≥ 70 % de variância acumulada pediria 9 (71,3 %). Optou-se por Kaiser, porque as componentes 8 e 9 têm valor próprio < 1 (explicam menos do que uma variável isolada) e o scree plot achata a partir da 8.ª. A rotação foi varimax.
+
+| Componente | Variáveis dominantes (\|peso\| ≥ 0,5) | Interpretação | ρ com % defeituoso |
+|---|---|---|---|
+| C1 | Maturar, passagens 1.º/2.º turno, Acabar, Impregnar, Tingir | Processo longo com tratamento químico | +0,08 |
+| C2 | Acabar+Fixar, Sanforizar, Enrolar, Lavar (+); Abrir, Tingir (−) | Acabamento "standard" de artigo simples | −0,09 |
+| C3 | Peso e passagens do 3.º turno | Turno da noite | 0,00 |
+| C4 | Olicor, fio FT na teia e na trama | Artigo Olicor com fio FT | −0,10 |
+| C5 | Secar, Gazar | Secagem/gazagem | −0,02 |
+| C6 | Fio FS na teia e na trama, nº de fios | Artigo com fio FS e mais fios | +0,16 |
+| C7 | Ramular | Ramulagem | +0,16 |
+
+As correlações individuais com a % de defeituoso são fracas (|ρ| ≤ 0,18). O defeituoso não depende de uma variável isolada, e por isso se usa um modelo multivariado (§5). O 3.º turno (C3) não tem relação com o defeituoso, o que confirma a conclusão sobre turnos.
+
+**Análise de clusters.** Agruparam-se 2 426 materiais com ≥ 10 lotes, cada um descrito pela média das variáveis de processo e reduzido às componentes da ACP. A escolha do número de grupos usou o dendrograma de Ward e o cotovelo/silhueta; a partição final é do K-Means. O defeituoso **não entrou** na formação dos grupos. Com k = 4:
+
+| Cluster | Materiais | Lotes | % defeituoso | Perfil (média padronizada > 0,5 ou < −0,5) | Famílias frequentes |
+|---|---|---|---|---|---|
+| 1 | 904 | 65 130 | 12,1 % | Mais Gazar, Olicor e Secar; menos Maturar | COLETTE, MOVIMIENTO, GYM |
+| 2 | 709 | 40 639 | 12,8 % | Mais Acabar+Fixar; menos Secar, Gazar e Abrir | VIGOGNA, BOTANY, BRIT |
+| 3 | 343 | 15 300 | 17,8 % | Lotes menores, menos Lavar e passagens; mais Lavar a seco | COLETTE, DUP, BRIT |
+| 4 | 470 | 18 421 | **22,9 %** | Mais Tingir, Abrir, passagens e nº de fios; menos fio FT, Olicor e acabamento standard | POPELS, EVELYN LEVE, DENISE |
+
+O Kruskal-Wallis entre clusters dá H(3) = 184,4, p < 0,001, ε² = 0,076 (médio). Os grupos têm risco diferente apesar de terem sido formados sem olhar para o defeituoso. **O perfil de processo do artigo (tingido, aberto, com muitas passagens) identifica à partida os artigos de risco**, mesmo sem histórico. A silhueta (≈ 0,17) é baixa: os perfis formam um contínuo e não grupos bem separados, por isso os clusters servem para segmentar e não para classificar com rigor.
+
+> Limitação comum: lotes da mesma ordem de produção não são totalmente independentes, por isso os p-valores são optimistas. As conclusões apoiam-se sobretudo nos tamanhos do efeito e nos intervalos.
+
 ## 5. Modelo preditivo
 
 **Algoritmo:** LightGBM (objectivo *cross-entropy* sobre % defeituoso, saída em [0,1]), early stopping em 15 % do treino separado por ordem de produção, reajustado em todo o treino. **Estimado apenas na amostra de treino.**
@@ -101,6 +174,7 @@ Leitura:
 | Resumo executivo | Administração | KPIs, evolução, concentração do defeituoso, potencial de poupança ajustável. |
 | Explorar produção | Equipas de produção | Filtros (ano, cliente, tecido, composição, lote), análise por qualquer dimensão ou centro de trabalho, cruzamentos 2D, evolução mensal, famílias/materiais críticos. |
 | Causas | Qualidade / engenharia | Importância por tema, efeito isolado ajustado, etapas, centros, turnos e tempos. |
+| Análise estatística | Qualidade / equipa de dados | Testes de hipóteses seguindo o fluxo dos slides (normalidade K-S/Shapiro-Wilk e TLC, Levene; ANOVA + Tukey, Welch/Brown-Forsythe + Games-Howell ou Kruskal-Wallis + Dunn; qui-quadrado) com pressupostos e tamanho do efeito; intervalos de confiança; correlação, KMO/Bartlett e ACP com varimax; clusters de materiais (Ward + K-Means). |
 | Simulador de lote | Planeamento | Parte de um material/família, permite alterar quantidade, mês, cliente, etapas, centros, tempos e turnos; devolve % e unidades defeituosas previstas, intervalo típico, probabilidade de lote crítico (≥ 50 %), factores de risco e **recomendações (até 3 alterações)**. |
 | Modelo preditivo | Equipa de dados | Métricas treino/teste, ganhos, calibração, previsto vs real. |
 

@@ -10,7 +10,7 @@ Ambiente de exploração, diagnóstico e simulação de **artigo defeituoso** pa
 |---|---|
 | [data/](data/README.md) | Base de dados original (`textil.txt`, 160 546 lotes) e dicionário de variáveis. |
 | [src/](src/README.md) | Código de preparação de dados, modelo preditivo e treino/avaliação. |
-| [app/](app/README.md) | Aplicação Streamlit (resumo, exploração, causas, simulador, modelo). |
+| [app/](app/README.md) | Aplicação Streamlit (resumo, exploração, causas, análise estatística, simulador, modelo). |
 | [artifacts/](artifacts/README.md) | Resultados gerados pelo treino: modelo, previsões por lote, métricas, importâncias. |
 | [docs/](docs/relatorio.md) | Relatório com a narrativa para a administração e plano de acção, e [guia de leitura](docs/guia_leitura.md) da app e dos resultados, e [passos para Power BI](docs/powerbi.md). |
 
@@ -28,7 +28,8 @@ textil-defeituoso/
 │   ├── README.md
 │   ├── prepare.py
 │   ├── model.py
-│   └── train.py
+│   ├── train.py
+│   └── estatistica.py
 ├── app/
 │   ├── README.md
 │   └── app.py
@@ -59,7 +60,8 @@ textil-defeituoso/
 | `src/prepare.py` | Lê `textil.txt`, define as listas de variáveis, exclui as que têm fuga de informação e cria as novas (rota de produção, nº de etapas, peso do 3.º turno, combinações material × centros). Também recalcula as variáveis derivadas para o simulador. |
 | `src/model.py` | Classe `DefectModel`: LightGBM sobre a % de defeituoso, com *target encoding* fora-da-amostra para Material, Família, Rota e Centros. Prevê a % de defeituoso de um lote. |
 | `src/train.py` | Treina o modelo só na amostra de treino, avalia em treino e teste (contra duas referências simples), calcula ganhos, calibração por decil e importâncias, e grava tudo em `artifacts/`. |
-| `app/app.py` | Aplicação Streamlit com cinco páginas: Resumo executivo, Explorar produção, Causas do defeituoso, Simulador de lote e Modelo preditivo. Lê apenas `artifacts/`. |
+| `src/estatistica.py` | Inferência clássica (matéria de ADBI) usada na página *Análise estatística*: testes de pressupostos (Shapiro-Wilk/Kolmogorov-Smirnov, Levene, TLC), ANOVA/Welch/Brown-Forsythe/Kruskal-Wallis, Tukey/Games-Howell/Dunn, qui-quadrado, intervalos de confiança, KMO/Bartlett, ACP com varimax e perfil de materiais para clusters. |
+| `app/app.py` | Aplicação Streamlit com seis páginas: Resumo executivo, Explorar produção, Causas do defeituoso, Análise estatística, Simulador de lote e Modelo preditivo. Lê apenas `artifacts/`. |
 | `artifacts/modelo.joblib` | Modelo treinado e lista de variáveis de planeamento; é o que o simulador usa. |
 | `artifacts/lotes.parquet` | Todos os lotes com variáveis de entrada, valor real e previsão (`pred`); alimenta a exploração e é a base natural para o Power BI. |
 | `artifacts/metricas.csv` / `metricas.json` | Métricas em treino, teste e referências (R², MAE, AUC, erro de volume, precisão/recall). |
@@ -79,7 +81,8 @@ Cada pasta tem ainda um `README.md` próprio com mais detalhe.
 |---|---|
 | `pandas` | Leitura do `textil.txt`, limpeza, agregações e engenharia de variáveis. |
 | `numpy` | Cálculo numérico (médias ponderadas, quantis, logaritmos). |
-| `scikit-learn` | Métricas (R², MAE, AUC, precisão/recall) e divisão de dados por grupos (ordem de produção) na validação. |
+| `scikit-learn` | Métricas (R², MAE, AUC, precisão/recall), divisão de dados por grupos (ordem de produção) na validação, e K-Means/silhueta na análise de clusters. |
+| `scipy` | Testes estatísticos (Shapiro-Wilk, Levene, ANOVA, Kruskal-Wallis, qui-quadrado), distribuições t/F/χ²/normal e agregação hierárquica (Ward). |
 | `lightgbm` | Algoritmo do modelo preditivo e cálculo das contribuições de cada variável para a previsão. |
 | `plotly` | Gráficos interactivos da app. |
 | `streamlit` | Interface web da app (páginas, filtros, simulador). |
@@ -115,6 +118,7 @@ flowchart LR
 | 7 | **Treino sem fuga** | Treino só na amostra `1_treino`. O número de árvores decide-se com 15 % do treino reservado, separado **por ordem de produção** (lotes da mesma ordem nunca ficam dos dois lados). Depois reajusta-se em todo o treino. A amostra `2_teste` só é usada para avaliar. | `src/train.py` |
 | 8 | **Avaliação** | Métricas em treino e teste (R², MAE, AUC para lote ≥ 30 %, precisão e recall, erro de volume), curva de ganhos e calibração por decil. Compara-se sempre com as referências. | `src/train.py`, `artifacts/metricas.csv`, `gains.csv`, `decis_teste.csv` |
 | 9 | **Explicação das causas** | Contribuições de cada variável por previsão (`pred_contrib` do LightGBM) numa amostra de 30 000 lotes, agrupadas por tema. Na app, o "efeito isolado" avalia cada variável com o resto fixo, para separar o efeito do mix de artigos. | `artifacts/importancia.csv`, `contrib_sample.parquet`, `app/app.py` |
+| 9b | **Validação estatística** | Inferência clássica para confirmar as causas: como a % por lote é bimodal (sem normalidade nem variâncias iguais), segue-se o fluxo dos slides de ADBI e chega-se ao Kruskal-Wallis + Dunn, com ANOVA/Welch/Brown-Forsythe e Tukey/Games-Howell para comparação, qui-quadrado e intervalos de confiança. Reporta-se sempre o tamanho do efeito, porque com 160 mil lotes quase tudo é significativo. ACP (KMO/Bartlett, Kaiser, varimax) resume as variáveis de processo e os clusters de materiais (Ward + K-Means) mostram que o perfil de processo identifica artigos de risco. | `src/estatistica.py`, `app/app.py`, relatório §4.1 |
 | 10 | **Artefactos** | O treino grava o modelo, todos os lotes com a previsão, as métricas e as importâncias. A app e o Power BI só lêem estes ficheiros e não repetem cálculos. | `artifacts/` |
 | 11 | **Simulador** | Parte do lote mais recente do material ou família escolhidos, aplica as alterações do utilizador, recalcula as variáveis derivadas e prevê. O intervalo típico e a probabilidade de lote crítico vêm de lotes de teste com previsão semelhante. As recomendações testam, um passo de cada vez, alternativas de centro de trabalho (só combinações já vistas no histórico) e de tempos. | `app/app.py` |
 | 12 | **Dashboard de gestão** | Power BI sobre `lotes.parquet`: a visão de gestão fica nele e a exploração livre e a simulação ficam na app. | `docs/powerbi.md` |

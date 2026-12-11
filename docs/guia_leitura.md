@@ -40,6 +40,17 @@ Como interpretar cada página da app (`app/app.py`) com os números da amostra f
 
 Como o histórico do artigo domina (44 %), saber **qual** é o material é o que mais pesa, mas não é uma alavanca de produção. As alavancas são os centros, os tempos, a dimensão do lote e a rota.
 
+## Análise estatística
+
+Confirma com inferência clássica (matéria de ADBI) o que as páginas anteriores mostram. Detalhe em §4.1 do relatório.
+
+| Separador | Como ler | Resultado na amostra |
+|---|---|---|
+| Testes de hipóteses | H0: a % de defeituoso é igual em todos os níveis do factor. **Violino + boxplot:** o violino mostra a forma da distribuição; o boxplot central mostra a mediana, os quartis e os bigodes (até 1,5 × a amplitude interquartil). **Pressupostos (slides):** Shapiro-Wilk se n ≤ 50, Kolmogorov-Smirnov (Lilliefors) se n > 50, Levene para as variâncias; a coluna "TLC aplicável?" diz se se pode ignorar a não-normalidade. O **caminho recomendado** segue o fluxo dos slides: ANOVA + Tukey; variâncias diferentes → Welch/Brown-Forsythe + Games-Howell; sem normalidade nem TLC → Kruskal-Wallis + Dunn. O teste recomendado aparece com ★. O **qui-quadrado** testa a independência com o lote crítico (≥ 30 %). **Ler sempre o tamanho do efeito** (ε², η², V de Cramér); com 160 mil lotes quase tudo dá p < 0,05. Reduzir o "Nº de lotes" mostra como o p-valor depende de n | Centro de Secar: K-S rejeita em todos os níveis, 12 de 14 fortemente assimétricos → Kruskal-Wallis, H = 6 563, ε² = 0,065 (médio); `PRM40001` só não difere de `PADU0001`. Ano: p < 0,001 mas ε² = 0,003 (desprezável) |
+| Intervalos de confiança | Ponto = estimativa; barra = IC. Vermelho = acima da média global (o IC não a cruza), verde = abaixo, cinzento = não difere. Pode escolher a média da % por lote (t-Student) ou a proporção de lotes críticos (aproximação normal), a 90/95/99 % | Global 17,6 % [17,5; 17,8]. `PRM40001` 37,4 % [36,4; 38,4]; lotes ≤ 35 un. 33,6 % [32,7; 34,4] |
+| Correlação e ACP | Matriz de correlações (Spearman por defeito) e correlação de cada variável com a % defeituoso. **KMO** ≥ 0,7 e **Bartlett** com p < 0,05 validam a ACP. **Nº de componentes:** a app compara Kaiser (valor próprio > 1), ≥ 70 % da variância acumulada (linha tracejada no scree plot) e o ponto onde o scree plot achata. **Pesos** após varimax: \|peso\| ≥ 0,5 define a componente. **Comunalidades** < 0,5 = variável mal representada | KMO 0,72 (média); Kaiser → 7 componentes (63,5 %), 70 % → 9. As correlações com o defeituoso são fracas (\|ρ\| ≤ 0,18), por isso é preciso um modelo multivariado |
+| Clusters de materiais | **Dendrograma** (Ward) e **cotovelo/silhueta** ajudam a escolher k; o **K-Means** faz a partição. O heatmap mostra o perfil de cada cluster (vermelho = acima da média). O defeituoso não entra na formação dos grupos; se os clusters diferirem no defeituoso (Kruskal-Wallis), o perfil de processo prevê o risco | k = 4: o cluster "tingido / aberto / muitas passagens" tem 22,9 % contra 12,1 % do melhor; H(3) = 184, ε² = 0,076 |
+
 ## Simulador de lote
 
 1. Escolher o material (ou a família). Os parâmetros vêm do lote mais recente desse artigo. O valor por defeito é o material mais frequente, que é genérico (9 578 lotes); escolha o seu artigo.
@@ -79,5 +90,6 @@ Se não aparecerem recomendações, não é erro: não há alternativa suportada
 1. **Problema:** 15,6 % de defeituoso, concentrado em poucos lotes (Resumo executivo).
 2. **Onde:** clientes, tecidos, lotes pequenos, famílias e materiais críticos (Explorar).
 3. **Porquê:** centros, tempos de espera, tingimento (Causas).
-4. **Previsão:** modelo treinado em treino, validado no teste (Modelo preditivo).
-5. **Acção:** simulador num lote real, com recomendações e plano de piloto (Simulador e §7 do relatório).
+4. **Prova estatística:** os testes de hipóteses, os intervalos de confiança, a ACP e os clusters confirmam que as diferenças não se devem ao acaso e mostram que efeitos importam (Análise estatística).
+5. **Previsão:** modelo treinado em treino, validado no teste (Modelo preditivo).
+6. **Acção:** simulador num lote real, com recomendações e plano de piloto (Simulador e §7 do relatório).
