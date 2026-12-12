@@ -134,14 +134,27 @@ Os detalhes e os números de cada passo estão em [docs/relatorio.md](docs/relat
 
 ## Como executar
 
+Requer Python 3.11 ou superior (testado com 3.12). A aplicação não precisa do `data/textil.txt`: os resultados do treino já estão em `artifacts/`.
+
 ```powershell
+# Windows (PowerShell)
 # 1. ambiente (uma vez)
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
-# 2. treinar e gerar artefactos (opcional: já estão incluídos)
+# 2. treinar e gerar artefactos (opcional: já estão incluídos; precisa de data\textil.txt)
 .\.venv\Scripts\python.exe src\train.py
 
 # 3. abrir a aplicação
 .\.venv\Scripts\python.exe -m streamlit run app\app.py
 ```
+
+```bash
+# macOS / Linux
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python src/train.py                 # opcional
+.venv/bin/python -m streamlit run app/app.py
+```
+
+A aplicação abre em http://localhost:8501.
