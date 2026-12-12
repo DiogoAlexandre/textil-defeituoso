@@ -165,7 +165,20 @@ Leitura:
 - **Calibração por decil (teste):** previsto 2,9 % / real 2,6 % no decil mais seguro; 56,4 % / 65,8 % no decil mais arriscado. O modelo ordena bem e **subestima ligeiramente os lotes extremos** (efeito da natureza bimodal do alvo).
 - **Concentração:** top 10 % de lotes por risco → 33 % do defeituoso; top 20 % → 50 %; top 30 % → 62 %.
 - Lotes com previsão ≥ 30 % (13,6 % dos lotes no teste) têm defeituoso real de 58,7 %.
-- Limitação: o ponto de partida mais forte é o histórico do material. Para materiais **novos** a previsão apoia-se nas restantes características e é menos precisa.
+- Limitação: o ponto de partida mais forte é o histórico do material. Para materiais **novos** (sem lotes no treino, 2,6 % dos lotes de teste) a previsão é menos precisa: R² de 0,18 e AUC de 0,74, contra 0,39 e 0,86 nos restantes.
+- **Comparação com modelos mais simples** (mesmas amostras de treino e teste; regressões sem afinação nem interacções):
+
+| Modelo | R² (teste) | AUC (teste) | Erro médio (p.p.) | Erro de volume | Defeituoso nos 20 % de maior risco |
+|---|---|---|---|---|---|
+| Média por segmentos | 0,07 | 0,67 | 19,8 | +1,6 % | 27 % |
+| Regressão linear, sem histórico do artigo | 0,14 | 0,74 | 18,7 | +0,5 % | 32 % |
+| Regressão logística, sem histórico do artigo | 0,14 | 0,74 | 18,5 | +0,1 % | 32 % |
+| Regressão linear, com histórico do artigo | 0,24 | 0,81 | 17,6 | +1,3 % | 41 % |
+| Regressão logística, com histórico do artigo | 0,28 | 0,82 | 16,4 | −0,5 % | 43 % |
+| **LightGBM final** | **0,39** | **0,86** | **14,3** | −5,3 % | **50 %** |
+| LightGBM, sem histórico do artigo | 0,38 | 0,85 | 14,8 | −1,8 % | 49 % |
+
+  O LightGBM fica claramente à frente, sobretudo porque apanha sozinho as combinações entre artigo, centros e prazos. A regressão logística acerta melhor no volume total. Sem as variáveis de histórico do artigo (material, família, rota, centros e combinações) o LightGBM perde apenas 0,01 de R², porque as etapas, os centros e os segmentos já identificam em boa parte o artigo: a importância de 43,8 % do histórico (secção 4) não o torna indispensável.
 
 ## 6. Solução: app Streamlit
 
