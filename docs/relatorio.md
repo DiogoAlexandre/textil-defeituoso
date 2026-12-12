@@ -2,11 +2,18 @@
 
 ## 1. Resumo para a administração
 
-- **Produção analisada:** 160 546 lotes (2020–2024), 24,0 M de unidades produzidas, 3,75 M defeituosas (**15,6 %**).
-- **O problema é concentrado, não difuso.** 15,5 % dos lotes (≥ 30 % de defeituoso) geram **71 %** do defeituoso. Os lotes quase totalmente perdidos (≥ 80 %) são só 10,9 % dos lotes mas valem **58 %** de todo o defeituoso. A maioria dos lotes (71 %) tem ≤ 10 %.
-- **O defeituoso é largamente previsível antes de produzir.** O modelo, estimado só no treino, ordena os lotes por risco com AUC 0,86 no teste (baseline por segmentos: 0,67). Inspeccionar/acompanhar os **20 % de lotes de maior risco apanha 50 %** do defeituoso (10 % → 33 %).
-- **Causas principais** (ver §4): artigo/material (44 % do poder explicativo), características do tecido, dimensão do lote, centros de trabalho, tempos de espera/operação e turnos. Os testes estatísticos (§4.1) confirmam que as diferenças entre centros, clientes, dimensões de lote e tempos não se devem ao acaso. Os maiores efeitos são os do artigo e dos centros de trabalho. O ano e o mês têm efeito desprezável.
-- **Acções imediatas:** auditoria aos centros `PRM40001`, `PJET00xx`/`PFUK0001` (tingimento) e `PENR0003`; limitar tempos de operação > 14 dias; tratamento especial das famílias/materiais de alto risco e de lotes < 35 un.; usar o simulador na pré-aprovação de lotes.
+**Enquadramento.** A empresa produz tecido para três grandes grupos de clientes e quer reduzir o artigo defeituoso. Entre 2020 e 2024 produziu 24,0 milhões de unidades em 160 546 lotes, das quais 3,75 milhões saíram defeituosas (**15,6 %**).
+
+**Objectivos de gestão.** Perceber onde e porquê surge o defeituoso, prever o risco de um lote antes de o produzir e dar às equipas de produção uma ferramenta simples para decidir: a Textil Insight.
+
+| O que descobrimos | Porque importa | O que recomendamos |
+|---|---|---|
+| **Poucos lotes causam a maior parte do problema.** 15,5 % dos lotes geram 71 % do defeituoso. | Dá para actuar sobre poucos lotes, sem mexer em toda a produção. | Avaliar o risco de cada lote com o simulador antes de o produzir e rever os de risco elevado. |
+| **Há máquinas muito piores do que outras.** Em Secar, o `PRM40001` e o `PADU0001` têm cerca de 32 % de defeituoso, contra 12–13 % nos melhores centros. O `PRM40001` é também o pior em Acabar e em Ramular. | É uma causa localizada, que a empresa pode corrigir. | Auditar o `PRM40001`, o `PADU0001`, o `PJET0012`, o `PENR0003` e o `PBRQ0002`. |
+| **Lotes pequenos e esperas longas pioram o resultado.** Até 35 un. há 31,8 % de defeituoso (contra 13,4 % nos lotes de 170–250 un.); operações com mais de 14 dias chegam a 22,8 %. | São decisões de planeamento, que a empresa controla. | Agrupar encomendas pequenas; operar em menos de 8 dias e decidir em 2 dias sempre que possível. |
+| **O risco pode ser previsto antes de produzir.** Ao acompanhar os 20 % de lotes de maior risco, o modelo apanha 50 % do defeituoso (amostra de teste). | Permite concentrar a atenção da produção onde ela mais conta. | Usar o simulador no planeamento. Evitar 15 % do defeituoso dos lotes de risco elevado equivaleria a cerca de 253 000 unidades (6,7 % do total), mas é um cenário e não uma previsão. |
+
+Os testes estatísticos (§4.1) confirmam que estas diferenças não se devem ao acaso. São, no entanto, associações observadas no histórico e não prova de causa: recomendamos validar as acções num piloto antes de as generalizar. O peso de cada grupo de factores na previsão está em §4; o artigo/material pesa 44 %, mas as etapas e os centros captam boa parte do mesmo efeito.
 
 ## 2. Dados e preparação
 
