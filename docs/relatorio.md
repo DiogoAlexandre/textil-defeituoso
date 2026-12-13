@@ -1,10 +1,10 @@
-# Textil Insight – Reduzir o artigo defeituoso
+# RiuPéle Textil – Reduzir o artigo defeituoso
 
 ## 1. Resumo para a administração
 
 **Enquadramento.** A empresa produz tecido para três grandes grupos de clientes e quer reduzir o artigo defeituoso. Entre 2020 e 2024 produziu 24,0 milhões de unidades em 160 546 lotes, das quais 3,75 milhões saíram defeituosas (**15,6 %**).
 
-**Objectivos de gestão.** Perceber onde e porquê surge o defeituoso, prever o risco de um lote antes de o produzir e dar às equipas de produção uma ferramenta simples para decidir: a Textil Insight.
+**Objectivos de gestão.** Perceber onde e porquê surge o defeituoso, prever o risco de um lote antes de o produzir e dar às equipas de produção uma ferramenta simples para decidir: o RiuPéle Textil.
 
 | O que descobrimos | Porque importa | O que recomendamos |
 |---|---|---|

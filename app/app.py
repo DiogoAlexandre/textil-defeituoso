@@ -1,4 +1,4 @@
-"""Textil Insight - ambiente de exploracao, causas e simulacao de artigo defeituoso."""
+"""RiuPéle Textil - ambiente de exploracao, causas e simulacao de artigo defeituoso."""
 from __future__ import annotations
 
 import sys
@@ -23,7 +23,7 @@ ART = ROOT / "artifacts"
 PALETA = {"azul": "#0F4C81", "verde": "#2E9E83", "laranja": "#F2A541", "vermelho": "#D64545", "cinza": "#8A94A6"}
 ESCALA = [[0, "#2E9E83"], [0.5, "#F2A541"], [1, "#D64545"]]
 
-st.set_page_config(page_title="Textil Insight", page_icon=":thread:", layout="wide")
+st.set_page_config(page_title="RiuPéle Textil", page_icon=":thread:", layout="wide")
 st.markdown("""
 <style>
 .block-container {padding-top: 3.5rem;}
@@ -194,7 +194,7 @@ except FileNotFoundError:
 L: pd.DataFrame = D["lotes"]
 MODEL = PM["model"]
 
-st.sidebar.title("Textil Insight")
+st.sidebar.title("RiuPéle Textil")
 st.sidebar.caption("Menos defeituoso, mais margem.")
 pagina = st.sidebar.radio("Navegação", ["Resumo executivo", "Explorar produção", "Causas do defeituoso",
                                           "Análise estatística", "Simulador de lote", "Modelo preditivo"])

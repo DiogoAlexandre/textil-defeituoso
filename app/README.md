@@ -1,6 +1,6 @@
 # app
 
-Aplicação Streamlit para "brincar" com os dados (a visão de gestão pode ser feita em Power BI).
+Aplicação Streamlit do **RiuPéle Textil**, para explorar os dados de produção, as causas do defeituoso e simular lotes (a visão de gestão pode ser feita em Power BI). O ficheiro principal é `app.py`.
 
 | Página | Descrição |
 |---|---|
