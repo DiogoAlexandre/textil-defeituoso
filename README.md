@@ -146,6 +146,16 @@ O modelo aprende com dados históricos de produção (2020–2024) e, por isso, 
 ## Contexto académico
 
 - **Instituição:** ISCTE – Instituto Universitário de Lisboa
-- **Curso:** Mestrado em Gestão de Sistemas de Informação
+- **Departamento:** Departamento de Ciências e Tecnologias da Informação
+- **Curso:** Mestrado em Gestão de Sistemas de Informação (1.º ano)
 - **Unidade curricular:** Análise de Dados para Business Intelligence
+- **Docente:** Nuno Santos
 - **Ano letivo:** 2026/2027
+- **Data:** dezembro de 2026
+
+**Grupo**
+
+- David Cortez
+- Diogo Ressurreição
+- Nelson Santana
+- Pedro Pelica
