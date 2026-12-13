@@ -13,7 +13,7 @@ O **RiuPéle Textil** é um projeto académico desenvolvido no âmbito da unidad
 3. Prever o risco de novos lotes em função dos parâmetros de produção e simular cenários.
 4. Pôr tudo isto numa ferramenta interativa para as equipas de produção.
 
-**Como funciona.** A base original (`data/textil.txt`) é preparada em `src/prepare.py`; `src/train.py` estima um modelo LightGBM apenas na amostra de treino e avalia-o nas amostras de treino e de teste; os resultados são gravados em `artifacts/`, que é tudo o que a aplicação lê. A própria aplicação funciona como dashboard de apoio à decisão: cada página tem o botão «Como ler esta página», que explica como interpretar os resultados. O método completo, os resultados e as recomendações estão no relatório ([docs/Relatorio_Textil_Insight.pdf](docs/Relatorio_Textil_Insight.pdf)).
+**Como funciona.** A base original (`data/textil.txt`) é preparada em `src/prepare.py`; `src/train.py` estima um modelo LightGBM apenas na amostra de treino e avalia-o nas amostras de treino e de teste; os resultados são gravados em `artifacts/`, que é tudo o que a aplicação lê. A própria aplicação funciona como dashboard de apoio à decisão: cada página tem o botão «Como ler esta página», que explica como interpretar os resultados.
 
 ## Aplicação online
 
@@ -130,14 +130,9 @@ textil-defeituoso/
 │   ├── decis_teste.csv
 │   ├── importancia.csv
 │   └── README.md
-├── data/
-│   └── README.md            # textil.txt não está incluído no repositório
-└── docs/
-    ├── Relatorio_Textil_Insight.docx   # relatório do trabalho de grupo (Word)
-    └── Relatorio_Textil_Insight.pdf    # relatório do trabalho de grupo (PDF)
+└── data/
+    └── README.md            # textil.txt não está incluído no repositório
 ```
-
-Os ficheiros do relatório mantêm o nome `Relatorio_Textil_Insight` por ser o nome original dos ficheiros; o seu conteúdo usa o nome RiuPéle Textil.
 
 ## Limitações das previsões
 
