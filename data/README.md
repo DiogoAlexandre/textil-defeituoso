@@ -6,7 +6,7 @@
 
 O ficheiro tem 109 MB (acima do limite de 100 MB do GitHub): usar Git LFS ou não o versionar.
 
-O dicionário completo de variáveis e o papel de cada uma no modelo estão no anexo de [docs/relatorio.md](../docs/relatorio.md).
+O dicionário de variáveis consta do enunciado do trabalho (Anexo 1). As decisões sobre quais as variáveis usadas no modelo estão no Anexo A do relatório ([docs/Relatorio_Textil_Insight.pdf](../docs/Relatorio_Textil_Insight.pdf)).
 
 Pontos de atenção:
 - `T10_SEGMENTO_REVISTA_FINAL_PERC_DEF` é igual ao alvo `PERC_DEF` (fuga de informação).

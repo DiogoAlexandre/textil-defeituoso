@@ -13,7 +13,7 @@ O **RiuPéle Textil** é um projeto académico desenvolvido no âmbito da unidad
 3. Prever o risco de novos lotes em função dos parâmetros de produção e simular cenários.
 4. Pôr tudo isto numa ferramenta interativa para as equipas de produção.
 
-**Como funciona.** A base original (`data/textil.txt`) é preparada em `src/prepare.py`; `src/train.py` estima um modelo LightGBM apenas na amostra de treino e avalia-o nas amostras de treino e de teste; os resultados são gravados em `artifacts/`, que é tudo o que a aplicação lê. O método completo, os resultados e as recomendações estão no relatório ([docs/relatorio.md](docs/relatorio.md) e [docs/Relatorio_Textil_Insight.pdf](docs/Relatorio_Textil_Insight.pdf)) e a leitura de cada página da aplicação no [guia de leitura](docs/guia_leitura.md).
+**Como funciona.** A base original (`data/textil.txt`) é preparada em `src/prepare.py`; `src/train.py` estima um modelo LightGBM apenas na amostra de treino e avalia-o nas amostras de treino e de teste; os resultados são gravados em `artifacts/`, que é tudo o que a aplicação lê. A própria aplicação funciona como dashboard de apoio à decisão: cada página tem o botão «Como ler esta página», que explica como interpretar os resultados. O método completo, os resultados e as recomendações estão no relatório ([docs/Relatorio_Textil_Insight.pdf](docs/Relatorio_Textil_Insight.pdf)).
 
 ## Aplicação online
 
@@ -133,9 +133,6 @@ textil-defeituoso/
 ├── data/
 │   └── README.md            # textil.txt não está incluído no repositório
 └── docs/
-    ├── relatorio.md                    # relatório em Markdown
-    ├── guia_leitura.md                 # como ler cada página da aplicação
-    ├── powerbi.md                      # guia opcional para um dashboard em Power BI
     ├── Relatorio_Textil_Insight.docx   # relatório do trabalho de grupo (Word)
     └── Relatorio_Textil_Insight.pdf    # relatório do trabalho de grupo (PDF)
 ```

@@ -1,6 +1,6 @@
 # app
 
-Aplicação Streamlit do **RiuPéle Textil**, para explorar os dados de produção, as causas do defeituoso e simular lotes (a visão de gestão pode ser feita em Power BI). O ficheiro principal é `app.py`.
+Aplicação Streamlit do **RiuPéle Textil**, que funciona como dashboard de apoio à decisão: explorar os dados de produção, perceber as causas do defeituoso e simular lotes. O ficheiro principal é `app.py`.
 
 | Página | Descrição |
 |---|---|
