@@ -4,6 +4,9 @@ gatherUsageStats = false
 [client]
 toolbarMode = "minimal"
 
+[theme]
+base = "light"
+
 [server]
 showEmailPrompt = false
 headless = false
